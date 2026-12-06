@@ -1,3 +1,4 @@
+import argparse
 import csv
 import json
 import statistics
@@ -49,6 +50,9 @@ def request_once():
     }
     
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", default="results/baseline.csv", help="Destination CSV path")
+    args = parser.parse_args()
     print("Warming up...")
     for _ in range(WARMUP):
         request_once()
@@ -64,7 +68,7 @@ def main():
             f"elapsed={row['elapsed_ms']:.0f} ms"
         )
 
-    with open("results/baseline.csv", "w", newline="") as f:
+    with open(args.output, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=results[0].keys())
         writer.writeheader()
         writer.writerows(results)
@@ -80,7 +84,7 @@ def main():
     print(f"Median latency: {statistics.median(latencies):.1f} ms")
     print(f"Mean latency:   {statistics.mean(latencies):.1f} ms")
     print(f"Median decode:  {statistics.median(decode_rates):.2f} tokens/s")
-    print("Saved results/baseline.csv")
+    print(f"Saved {args.output}")
 
 
 if __name__ == "__main__":

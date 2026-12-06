@@ -8,7 +8,7 @@ PID_FILE="$RUN_DIR/llama-server.pid"
 LOG_FILE="$RUN_DIR/llama-server.log"
 
 usage() {
-  echo "Usage: $(basename "$0") {start|stop|status|restart}" >&2
+  echo "Usage: $(basename "$0") {start|restart} [cpu|metal] or {stop|status}" >&2
 }
 
 clear_pid_file() {
@@ -39,6 +39,10 @@ start_server() {
 
   local pid
   if pid="$(get_running_pid)"; then
+    if [[ "$(ps -p "$pid" -o command=)" != *" --device $device "* ]]; then
+      echo "A server with different settings is running. Use restart to switch backends." >&2
+      return 1
+    fi
     echo "llama-server is already running (PID $pid)."
     return 0
   fi
@@ -51,8 +55,10 @@ start_server() {
 
   mkdir -p "$RUN_DIR"
   nohup "$SERVER_BIN" \
-    -hf Qwen/Qwen3-1.7B-GGUF:Q8_0 \
+    --device "$device" --gpu-layers "$layers" --verbosity 4 \
+    -hf ggml-org/Qwen3-1.7B-GGUF:Q4_K_M \
     -c 4096 \
+    -np 1 \
     --metrics \
     --host 127.0.0.1 \
     --port 8080 \
@@ -125,6 +131,18 @@ status_server() {
     return 1
   fi
 }
+
+case "${1:-}" in
+  start|restart)
+    [[ $# -le 2 ]] || { usage; exit 2; }
+    case "${2-metal}" in
+      cpu) device=none; layers=0 ;;
+      metal) device=MTL0; layers=all ;;
+      *) usage; exit 2 ;;
+    esac
+    ;;
+  *) [[ $# -eq 1 ]] || { usage; exit 2; } ;;
+esac
 
 case "${1:-}" in
   start) start_server ;;

@@ -10,3 +10,37 @@ From the MiniServe repository folder, manage the local `llama.cpp` server with:
 ```
 
 The launcher expects the `llama.cpp` checkout alongside the MiniServe folder. It writes its log to `.run/llama-server.log`.
+
+## Reproduce the sequential baseline
+
+The launcher uses Qwen3-1.7B Q4_K_M with one slot and a 4096-token context.
+From this directory, choose a fresh output directory for each experiment.
+Each trial sends 3 warm-ups followed by 25 timed requests to the same running server.
+
+```sh
+./llama-server.sh start
+run_dir=$(mktemp -d results/baseline-XXXXXX)
+for trial in 1 2 3; do
+  python3 benchmarks/benchmark.py --output "$run_dir/trial-$trial.csv" || break
+done
+./llama-server.sh stop
+```
+
+The original Q8_0 run is in `results/baseline.csv`. Running the benchmark
+without `--output` replaces that file. See [the Q4_K_M baseline](results/metal-q4.md)
+for the measured configuration and trial medians.
+
+## Compare CPU and Metal on Apple Silicon
+
+With port 8080 free, run `./benchmarks/compare-backends.sh` from the repository root.
+It starts a fresh server for each trial, running CPU then Metal, Metal then CPU,
+and CPU then Metal. Each trial uses the same workload as the sequential baseline.
+The script prints a fresh results directory containing one CSV per trial and the
+server's resident memory in KiB sampled after the last request.
+
+For a single backend, use `./llama-server.sh start cpu` or
+`./llama-server.sh start metal`. The default is Metal. Use `restart cpu` or
+`restart metal` to switch a running server. The server log reports how many
+model layers were offloaded to the GPU.
+
+[Measured CPU and Metal results](results/cpu-metal.md)
