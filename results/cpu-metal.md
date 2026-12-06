@@ -16,3 +16,9 @@ Each row gives the median of 25 measured requests after three warm-ups. RSS is t
 | 3 | [metal](cpu-metal-AWviba/metal-3.csv) | 245.1 | 77.46 | 1717 | 1778 |
 
 Across pairs, median Metal/CPU speedups were 1.60× for prefill and 1.47× for decode. Median paired end-to-end latency fell by 32.1%. These results describe a single client with a short prompt and 128 generated tokens.
+
+Regenerate the Matplotlib figure from the repository root:
+
+```sh
+uv run --with matplotlib python benchmarks/plot_backends.py results/cpu-metal-AWviba results/cpu-metal.png
+```
