@@ -1,5 +1,7 @@
 # CPU versus Metal on Apple M5 Pro
 
+![CPU and Metal trial medians and post-trial resident memory](cpu-metal.png)
+
 This comparison used the [sequential baseline workload](metal-q4.md) on the same Mac and llama.cpp revision. Each backend received a fresh server for each trial. CPU used `--device none --gpu-layers 0`, and Metal used `--device MTL0 --gpu-layers all`. The startup logs reported 0/29 and 29/29 layers offloaded, respectively. Other runtime flags and sampling parameters were identical. The pair order was CPU/Metal, Metal/CPU, CPU/Metal. Background activity, power and thermals were uncontrolled.
 
 Each row gives the median of 25 measured requests after three warm-ups. RSS is the server process's resident memory sampled after the trial. The sample excludes a separate accounting of GPU allocations and gives no peak-memory measurement.
