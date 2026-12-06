@@ -1,0 +1,1 @@
+# No third-party dependencies; benchmark uses Python standard library.
