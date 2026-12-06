@@ -1,7 +1,7 @@
 # miniserve
 Lightweight inference server
 
-From the `inference/` folder, manage the local llama.cpp server with:
+From the MiniServe repository folder, manage the local `llama.cpp` server with:
 
 ```sh
 ./llama-server.sh start
@@ -9,4 +9,4 @@ From the `inference/` folder, manage the local llama.cpp server with:
 ./llama-server.sh stop
 ```
 
-The launcher writes its log to `miniserve/.run/llama-server.log`.
+The launcher expects the `llama.cpp` checkout alongside the MiniServe folder. It writes its log to `.run/llama-server.log`.

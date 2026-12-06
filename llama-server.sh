@@ -1,0 +1,135 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SERVER_BIN="$SCRIPT_DIR/../llama.cpp/build/bin/llama-server"
+RUN_DIR="$SCRIPT_DIR/.run"
+PID_FILE="$RUN_DIR/llama-server.pid"
+LOG_FILE="$RUN_DIR/llama-server.log"
+
+usage() {
+  echo "Usage: $(basename "$0") {start|stop|status|restart}" >&2
+}
+
+clear_pid_file() {
+  if [[ -e "$PID_FILE" ]]; then
+    unlink "$PID_FILE"
+  fi
+}
+
+get_running_pid() {
+  [[ -f "$PID_FILE" ]] || return 1
+
+  local pid command
+  pid="$(<"$PID_FILE")"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  kill -0 "$pid" 2>/dev/null || return 1
+
+  command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+  [[ "$command" == *"$SERVER_BIN"* ]] || return 1
+  printf '%s\n' "$pid"
+}
+
+start_server() {
+  if [[ ! -x "$SERVER_BIN" ]]; then
+    echo "llama-server executable not found: $SERVER_BIN" >&2
+    echo "Build llama.cpp first, or update the path in this script." >&2
+    return 1
+  fi
+
+  local pid
+  if pid="$(get_running_pid)"; then
+    echo "llama-server is already running (PID $pid)."
+    return 0
+  fi
+
+  if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:8080 -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "Port 8080 is already in use; refusing to start another server." >&2
+    lsof -nP -iTCP:8080 -sTCP:LISTEN >&2 || true
+    return 1
+  fi
+
+  mkdir -p "$RUN_DIR"
+  nohup "$SERVER_BIN" \
+    -hf Qwen/Qwen3-1.7B-GGUF:Q8_0 \
+    -c 4096 \
+    --metrics \
+    --host 127.0.0.1 \
+    --port 8080 \
+    >"$LOG_FILE" 2>&1 </dev/null &
+  pid=$!
+  printf '%s\n' "$pid" >"$PID_FILE"
+
+  echo "Started llama-server (PID $pid); waiting for the model to load..."
+  local i command
+  for ((i = 0; i < 300; i++)); do
+    if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health >/dev/null 2>&1; then
+      echo "llama-server is ready at http://127.0.0.1:8080"
+      echo "Log: $LOG_FILE"
+      return 0
+    fi
+
+    command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+    if [[ "$command" != *"$SERVER_BIN"* ]]; then
+      echo "llama-server exited during startup. Recent log output:" >&2
+      tail -n 30 "$LOG_FILE" >&2 || true
+      clear_pid_file
+      return 1
+    fi
+    sleep 1
+  done
+
+  echo "llama-server is still starting (PID $pid); check its log: $LOG_FILE"
+}
+
+stop_server() {
+  local pid command i
+  if ! pid="$(get_running_pid)"; then
+    clear_pid_file
+    echo "llama-server is not running."
+    return 0
+  fi
+
+  echo "Stopping llama-server (PID $pid)..."
+  kill -TERM "$pid"
+  for ((i = 0; i < 40; i++)); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      clear_pid_file
+      echo "llama-server stopped."
+      return 0
+    fi
+    command="$(ps -p "$pid" -o command= 2>/dev/null || true)"
+    if [[ "$command" != *"$SERVER_BIN"* ]]; then
+      clear_pid_file
+      echo "llama-server stopped."
+      return 0
+    fi
+    sleep 0.25
+  done
+
+  echo "llama-server did not stop after SIGTERM; sending SIGKILL."
+  kill -KILL "$pid" 2>/dev/null || true
+  clear_pid_file
+}
+
+status_server() {
+  local pid
+  if pid="$(get_running_pid)"; then
+    if curl --silent --fail --max-time 2 http://127.0.0.1:8080/health >/dev/null 2>&1; then
+      echo "llama-server is ready (PID $pid) at http://127.0.0.1:8080"
+    else
+      echo "llama-server is running but not ready yet (PID $pid). Check: $LOG_FILE"
+    fi
+  else
+    echo "llama-server is not running."
+    return 1
+  fi
+}
+
+case "${1:-}" in
+  start) start_server ;;
+  stop) stop_server ;;
+  status) status_server ;;
+  restart) stop_server; start_server ;;
+  *) usage; exit 2 ;;
+esac
