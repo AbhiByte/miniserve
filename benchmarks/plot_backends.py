@@ -1,4 +1,4 @@
-"""Plot paired CPU and Metal trials from compare-backends.sh."""
+"""Plot paired backend or quantization trials."""
 
 import argparse
 import csv
@@ -33,9 +33,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path, help="Paired trial results directory")
     parser.add_argument("output", type=Path, help="Output figure, e.g. results/cpu-metal.png")
+    parser.add_argument("--quantization", action="store_true")
     args = parser.parse_args()
 
     styles = {"cpu": ("o", "#454c54"), "metal": ("D", "#176ca4")}
+    title = "CPU and Metal inference on Apple M5 Pro"
+    model = "Qwen3-1.7B Q4_K_M"
+    if args.quantization:
+        styles = {"Q8_0": ("o", "#454c54"), "Q4_K_M": ("D", "#176ca4")}
+        title = "Weight quantization on Apple M5 Pro"
+        model = "Qwen3-1.7B on Metal"
     trials = {
         backend: [read_trial(args.directory, backend, pair) for pair in (1, 2, 3)]
         for backend in styles
@@ -48,18 +55,18 @@ def main():
     ]
     fig, axes = plt.subplots(2, 2, figsize=(9, 5.9))
     fig.subplots_adjust(left=.085, right=.965, bottom=.11, top=.80, hspace=.85, wspace=.32)
-    fig.text(.085, .94, "CPU and Metal inference on Apple M5 Pro", fontsize=19, family="serif")
-    fig.text(.085, .885, "Qwen3-1.7B Q4_K_M   ·   19 input tokens   ·   128 output tokens", fontsize=10)
+    fig.text(.085, .94, title, fontsize=19, family="serif")
+    fig.text(.085, .885, f"{model}   ·   19 input tokens   ·   128 output tokens", fontsize=10)
     handles = [
-        Line2D([], [], marker=marker, color=color, linestyle="none", label=backend.upper() if backend == "cpu" else "Metal")
+        Line2D([], [], marker=marker, color=color, linestyle="none", label={"cpu": "CPU", "metal": "Metal"}.get(backend, backend))
         for backend, (marker, color) in styles.items()
     ]
     fig.legend(handles=handles, loc="center right", bbox_to_anchor=(.97, .897),
                frameon=False, ncol=2, handletextpad=.25, columnspacing=1)
     for metric, (ax, (title, unit)) in enumerate(zip(axes.flat, panels)):
         for pair in range(3):
-            cpu, metal = (trials[b][pair][metric] for b in ("cpu", "metal"))
-            ax.plot([cpu, metal], [pair, pair], color="#b8c0c6", linewidth=1.4)
+            endpoints = [trials[b][pair][metric] for b in styles]
+            ax.plot(endpoints, [pair, pair], color="#b8c0c6", linewidth=1.4)
         for backend, (marker, color) in styles.items():
             ax.scatter([row[metric] for row in trials[backend]], range(3),
                        s=45, marker=marker, color=color, zorder=3)

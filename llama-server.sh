@@ -8,7 +8,7 @@ PID_FILE="$RUN_DIR/llama-server.pid"
 LOG_FILE="$RUN_DIR/llama-server.log"
 
 usage() {
-  echo "Usage: $(basename "$0") {start|restart} [cpu|metal] or {stop|status}" >&2
+  echo "Usage: $(basename "$0") {start|restart} [cpu|metal] [Q4_K_M|Q8_0] or {stop|status}" >&2
 }
 
 clear_pid_file() {
@@ -39,7 +39,9 @@ start_server() {
 
   local pid
   if pid="$(get_running_pid)"; then
-    if [[ "$(ps -p "$pid" -o command=)" != *" --device $device "* ]]; then
+    local command_line
+    command_line="$(ps -p "$pid" -o command=)"
+    if [[ "$command_line" != *" --device $device "* || "$command_line" != *" -hf $model "* ]]; then
       echo "A server with different settings is running. Use restart to switch backends." >&2
       return 1
     fi
@@ -56,7 +58,7 @@ start_server() {
   mkdir -p "$RUN_DIR"
   nohup "$SERVER_BIN" \
     --device "$device" --gpu-layers "$layers" --verbosity 4 \
-    -hf ggml-org/Qwen3-1.7B-GGUF:Q4_K_M \
+    -hf "$model" \
     -c 4096 \
     -np 1 \
     --metrics \
@@ -134,7 +136,10 @@ status_server() {
 
 case "${1:-}" in
   start|restart)
-    [[ $# -le 2 ]] || { usage; exit 2; }
+    [[ $# -le 3 ]] || { usage; exit 2; }
+    quant=${3-Q4_K_M}
+    case "$quant" in Q4_K_M|Q8_0) ;; *) usage; exit 2 ;; esac
+    model="ggml-org/Qwen3-1.7B-GGUF:$quant"
     case "${2-metal}" in
       cpu) device=none; layers=0 ;;
       metal) device=MTL0; layers=all ;;

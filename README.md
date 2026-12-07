@@ -44,3 +44,12 @@ For a single backend, use `./llama-server.sh start cpu` or
 model layers were offloaded to the GPU.
 
 [Measured CPU and Metal results](results/cpu-metal.md)
+
+## Compare weight quantizations
+
+Run `./benchmarks/compare-quantizations.sh` with the server stopped. It compares
+Q4_K_M and Q8_0 on Metal with the same single-slot workload, and runs the
+fixed short-answer checks after the final measured trial for each version.
+To start one version manually, use `./llama-server.sh start metal Q8_0`.
+
+[Quantization measurements and answer checks](results/quantization.md)

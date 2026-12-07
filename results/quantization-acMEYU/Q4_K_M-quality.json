@@ -1,0 +1,74 @@
+[
+  {
+    "question": "What is 17 times 24?",
+    "expected": "408",
+    "answer": "408",
+    "correct": true
+  },
+  {
+    "question": "Convert 0.035 metres to millimetres.",
+    "expected": "35",
+    "answer": "35",
+    "correct": true
+  },
+  {
+    "question": "A 3:1 reduction gearbox has an input of 900 rpm. What is the output rpm?",
+    "expected": "300",
+    "answer": "81",
+    "correct": false
+  },
+  {
+    "question": "How many milliseconds separate successive samples at 250 Hz?",
+    "expected": "4",
+    "answer": "250",
+    "correct": false
+  },
+  {
+    "question": "What is the median of 8, 1, 4, 9, 2?",
+    "expected": "4",
+    "answer": "7",
+    "correct": false
+  },
+  {
+    "question": "A tank starts with 30 L and loses 2 L/min for 7 min. How many litres remain?",
+    "expected": "16",
+    "answer": "14",
+    "correct": false
+  },
+  {
+    "question": "Return the third item in the list [red, blue, green, gold].",
+    "expected": "green",
+    "answer": "green",
+    "correct": true
+  },
+  {
+    "question": "All gears in box A are steel. Part X is steel. Must X be in box A? Answer yes or no.",
+    "expected": "no",
+    "answer": "yes",
+    "correct": false
+  },
+  {
+    "question": "An encoder has 512 counts per turn. How many counts occur in 1.25 turns?",
+    "expected": "640",
+    "answer": "512\u00d71.25",
+    "correct": false
+  },
+  {
+    "question": "What is the unsigned decimal value of binary 101101?",
+    "expected": "45",
+    "answer": "101101",
+    "correct": false
+  },
+  {
+    "question": "How many positive integers below 30 are divisible by 3 or 5?",
+    "expected": "13",
+    "answer": "The positive integers below 30 divisible by 3 or 5 are:\n\n- Divisible by 3: 3, 6, 9, 12, 15, 18, 21, 24, 27  \n- Divisible by 5: 5, 10, 15, 20, 25  \n\nRemoving duplicates (15 is in both lists), the total is:\n\n$$\n9 + 5 - 1 = 13\n$$\n\nThe answer is:  \n$$\n\\boxed{13}\n$$",
+    "correct": false
+  },
+  {
+    "question": "A motor turns through 90 degrees in 0.25 seconds. What is its average speed in rpm?",
+    "expected": "60",
+    "answer": "180",
+    "correct": false
+  }
+]
