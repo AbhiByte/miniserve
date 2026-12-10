@@ -13,15 +13,18 @@ The launcher expects the `llama.cpp` checkout alongside the MiniServe folder. It
 
 ## Reproduce the sequential baseline
 
+The C++17 timing client builds with the macOS command-line tools, system libcurl, and the JSON header from the sibling llama.cpp checkout. Python handles plotting and the short-answer checks.
+
 The launcher uses Qwen3-1.7B Q4_K_M with one slot and a 4096-token context.
 From this directory, choose a fresh output directory for each experiment.
 Each trial sends 3 warm-ups followed by 25 timed requests to the same running server.
 
 ```sh
+make benchmark
 ./llama-server.sh start
 run_dir=$(mktemp -d results/baseline-XXXXXX)
 for trial in 1 2 3; do
-  python3 benchmarks/benchmark.py --output "$run_dir/trial-$trial.csv" || break
+  ./build/benchmark --output "$run_dir/trial-$trial.csv" || break
 done
 ./llama-server.sh stop
 ```

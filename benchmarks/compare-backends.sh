@@ -6,6 +6,7 @@ if ./llama-server.sh status >/dev/null; then
   exit 1
 fi
 
+make benchmark
 out=$(mktemp -d results/cpu-metal-XXXXXX)
 echo "Results directory: $out"
 for pair in 1 2 3; do
@@ -14,7 +15,7 @@ for pair in 1 2 3; do
   for backend in "${order[@]}"; do
     ./llama-server.sh start "$backend"
     trap './llama-server.sh stop' EXIT
-    python3 benchmarks/benchmark.py --output "$out/$backend-$pair.csv"
+    ./build/benchmark --output "$out/$backend-$pair.csv"
     ps -p "$(cat .run/llama-server.pid)" -o rss= > "$out/$backend-$pair.rss-kib"
     ./llama-server.sh stop
     trap - EXIT

@@ -5,6 +5,7 @@ if ./llama-server.sh status >/dev/null; then
   echo "Stop the running server before starting the comparison." >&2
   exit 1
 fi
+make benchmark
 out=$(mktemp -d results/quantization-XXXXXX)
 echo "$out"
 for pair in 1 2 3; do
@@ -23,7 +24,7 @@ assert path.name == f"Qwen3-1.7B-{sys.argv[1]}.gguf" and props["total_slots"] ==
 print(json.dumps(dict(file=path.name, revision=path.parent.name, bytes=path.stat().st_size)))
 ' "$quant" > "$stem.model.json"
     grep 'offloaded 29/29 layers to GPU' .run/llama-server.log > "$stem.offload"
-    python3 benchmarks/benchmark.py --output "$stem.csv"
+    ./build/benchmark --output "$stem.csv"
     ps -p "$(cat .run/llama-server.pid)" -o rss= > "$stem.rss-kib"
     if [[ $pair == 3 ]]; then python3 benchmarks/quant_quality.py "$out/$quant-quality.json"; fi
     ./llama-server.sh stop
