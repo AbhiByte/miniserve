@@ -85,3 +85,7 @@ Pass that directory to `uv run --with matplotlib python benchmarks/plot_workload
 to verify the pairs, write the run summaries and plot the comparison.
 
 [Phase 3C workload, measurements and limitations](results/workload.md)
+
+## Diagnose cache behavior under load
+
+[Phase 3D instrumentation, measurements and reproduction steps](results/diagnostics.md)

@@ -57,8 +57,8 @@ inline void check(CURLcode code) {
     if (code != CURLE_OK) throw std::runtime_error(curl_easy_strerror(code));
 }
 
-inline Stream request(const json& prompt, bool cache, int output, int slot = 0) {
-    const auto body = json{{"prompt", prompt}, {"cache_prompt", cache}, {"id_slot", slot},
+inline Stream request(const json& prompt, bool cache, int output, int slot = 0, int trace_id = -1) {
+    const auto body = json{{"prompt", prompt}, {"cache_prompt", cache}, {"id_slot", slot}, {"trace_id", trace_id},
                            {"temperature", 0}, {"seed", 42}, {"n_predict", output},
                            {"ignore_eos", true}, {"stream", true}, {"return_tokens", true}}.dump();
     Stream stream;

@@ -55,8 +55,8 @@ void replay(int seed, const char* path) {
     const auto zero = Clock::now();
     for (const auto& job : jobs) {
         std::this_thread::sleep_until(zero + std::chrono::milliseconds(job.arrival));
-        tasks.push_back(std::async(std::launch::async, [job] {
-            return request(job.prompt, true, job.output, -1);
+        tasks.push_back(std::async(std::launch::async, [job, id = int(tasks.size())] {
+            return request(job.prompt, true, job.output, -1, id);
         }));
     }
     out.precision(12);

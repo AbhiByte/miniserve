@@ -1,0 +1,170 @@
+diff --git a/tools/server/server-context.cpp b/tools/server/server-context.cpp
+index 85eb49e..aeee55f 100644
+--- a/tools/server/server-context.cpp
++++ b/tools/server/server-context.cpp
+@@ -380,6 +380,11 @@ struct server_slot {
+             return false;
+         }
+ 
++        if (prompt.trace_owner >= 0) {
++            cur->prompt.trace_owner = prompt.trace_owner;
++            cur->saved_us = ggml_time_us();
++            SRV_INF("MS_EVENT save,%d,%zu,%lld\n", prompt.trace_owner, cur_size, (long long) (cur->saved_us - t_start));
++        }
+         SLT_TRC(*this, "prompt cache save took %.2f ms\n", (ggml_time_us() - t_start) / 1000.0);
+ 
+         return true;
+@@ -3036,6 +3041,7 @@ private:
+ 
+                     if (slot == nullptr) {
+                         // if no slot is available, we defer this task for processing later
++                        if (task.trace_id >= 0 && !task.trace_deferred_us) task.trace_deferred_us = ggml_time_us();
+                         SRV_DBG("no slot is available, defer task, id_task = %d\n", id_task);
+                         queue_tasks.defer(std::move(task));
+                         break;
+@@ -3060,11 +3066,21 @@ private:
+                         }
+                     }
+ 
++                    const auto admitted = task.trace_id >= 0 ? ggml_time_us() : 0;
++                    const int resident = slot->prompt.trace_owner;
+                     // the task is not deferred past this point
+                     if (plan.update_cache && prompt_cache) {
+                         update_prompt_cache(*slot, task);
+                     }
+ 
++                    if (task.trace_id >= 0) {
++                        SRV_INF("MS_EVENT request,%d,%d,%d,%d,%lld,%lld,%lld\n",
++                                task.trace_id, slot->id, resident, slot->prompt.trace_owner,
++                                (long long) (admitted - task.trace_queued_us),
++                                (long long) (task.trace_deferred_us ? admitted - task.trace_deferred_us : 0),
++                                (long long) (ggml_time_us() - admitted));
++                    }
++                    slot->prompt.trace_owner = task.trace_id;
+                     if (task.is_parent()) {
+                         if (!launch_slots_with_parent_task(*slot, child_slots, std::move(task))) {
+                             SRV_ERR("failed to launch slot with parent task, id_task = %d\n", id_task);
+@@ -5364,6 +5380,9 @@ std::unique_ptr<server_res_generator> server_routes::handle_completions_impl(
+             task.apply_chat_session(chat_session);
+ 
+             task.id_slot = json_value(data, "id_slot", -1);
++            if (std::getenv("MINISERVE_TRACE")) {
++                task.trace_id = json_value(data, "trace_id", -1);
++            }
+             sse_ping_interval = task.params.sse_ping_interval;
+ 
+             // OAI-compat
+diff --git a/tools/server/server-queue.cpp b/tools/server/server-queue.cpp
+index d5975c8..45962d6 100644
+--- a/tools/server/server-queue.cpp
++++ b/tools/server/server-queue.cpp
+@@ -28,6 +28,7 @@ static bool task_resets_idle_timer(server_task_type type) {
+ int server_queue::post(server_task && task, bool front) {
+     std::unique_lock<std::mutex> lock(mutex_tasks);
+     GGML_ASSERT(task.id != -1);
++    if (task.trace_id >= 0) task.trace_queued_us = ggml_time_us();
+     // if this is cancel task make sure to clean up pending tasks
+     if (task.type == SERVER_TASK_TYPE_CANCEL) {
+         cleanup_pending_task(task.id_target);
+@@ -58,6 +59,7 @@ int server_queue::post(std::vector<server_task> && tasks, bool front) {
+         if (task.type == SERVER_TASK_TYPE_CANCEL) {
+             cleanup_pending_task(task.id_target);
+         }
++        if (task.trace_id >= 0) task.trace_queued_us = ggml_time_us();
+         reset_timer |= task_resets_idle_timer(task.type);
+         QUE_DBG("new task, id = %d/%d, front = %d\n", task.id, (int) tasks.size(), front);
+         if (front) {
+diff --git a/tools/server/server-slot-sched.cpp b/tools/server/server-slot-sched.cpp
+index 58751c0..c103155 100644
+--- a/tools/server/server-slot-sched.cpp
++++ b/tools/server/server-slot-sched.cpp
+@@ -128,6 +128,10 @@ server_prompt_cache_state * server_prompt_cache::alloc(const server_prompt & pro
+             SRV_WRN(" - making room for prompt cache entry, removing oldest entry (size = %.3f MiB)\n",
+                     states.front().size() / (1024.0 * 1024.0));
+ 
++            if (states.front().saved_us) {
++                SRV_INF("MS_EVENT evict,%d,%lld\n", states.front().prompt.trace_owner,
++                        (long long) (ggml_time_us() - states.front().saved_us));
++            }
+             states.pop_front();
+         }
+     }
+@@ -291,6 +295,11 @@ bool server_prompt_cache::load(server_prompt & prompt, const server_tokens & tok
+             SRV_DBG("%s", "__TEST_TAG_PROMPT_CACHE_FULL_RESTORE__\n");
+         }
+ 
++        if (it_best->saved_us) {
++            SRV_INF("MS_EVENT restore,%d,%zu,%lld,%lld,%d\n", it_best->prompt.trace_owner,
++                    it_best->data.size(), (long long) (ggml_time_us() - t_start),
++                    (long long) (t_start - it_best->saved_us), lcp_best);
++        }
+         prompt = std::move(it_best->prompt);
+ 
+         states.erase(it_best);
+@@ -306,6 +315,10 @@ void server_prompt_cache::update() {
+         while (!states.empty() && size() > limit_size) {
+             SRV_WRN(" - cache size limit reached, removing oldest entry (size = %.3f MiB)\n", states.front().size() / (1024.0 * 1024.0));
+ 
++            if (states.front().saved_us) {
++                SRV_INF("MS_EVENT evict,%d,%lld\n", states.front().prompt.trace_owner,
++                        (long long) (ggml_time_us() - states.front().saved_us));
++            }
+             states.pop_front();
+         }
+     }
+@@ -321,6 +334,10 @@ void server_prompt_cache::update() {
+             SRV_WRN(" - cache token limit (%zu, est: %zu) reached, removing oldest entry (size = %.3f MiB)\n",
+                     limit_tokens, limit_tokens_cur, states.front().size() / (1024.0 * 1024.0));
+ 
++            if (states.front().saved_us) {
++                SRV_INF("MS_EVENT evict,%d,%lld\n", states.front().prompt.trace_owner,
++                        (long long) (ggml_time_us() - states.front().saved_us));
++            }
+             states.pop_front();
+         }
+     }
+diff --git a/tools/server/server-slot-sched.h b/tools/server/server-slot-sched.h
+index f1be0fe..e6e7472 100644
+--- a/tools/server/server-slot-sched.h
++++ b/tools/server/server-slot-sched.h
+@@ -28,7 +28,10 @@ struct server_prompt {
+     // TODO: slot files do not store it
+     std::vector<common_adapter_lora_info> lora;
+ 
++    int trace_owner = -1;
++
+     void clear() {
++        trace_owner = -1;
+         tokens.clear();
+         checkpoints.clear();
+     }
+@@ -42,6 +45,7 @@ struct server_prompt {
+             tokens.clone(),
+             checkpoints,
+             lora,
++            trace_owner,
+         };
+     }
+ 
+@@ -65,6 +69,7 @@ struct server_prompt_data {
+ struct server_prompt_cache_state {
+     server_prompt prompt;
+     server_prompt_data data;
++    int64_t saved_us = 0;
+ 
+     size_t size() const {
+         size_t res = data.size();
+diff --git a/tools/server/server-task.h b/tools/server/server-task.h
+index 865b4c9..85e10cf 100644
+--- a/tools/server/server-task.h
++++ b/tools/server/server-task.h
+@@ -171,6 +171,9 @@ struct server_task {
+ 
+     // used by SERVER_TASK_TYPE_CANCEL
+     int id_target = -1;
++    int trace_id = -1;
++    int64_t trace_queued_us = 0;
++    int64_t trace_deferred_us = 0;
+     int id_slot   = -1;
+ 
+     // used by parallel sampling (multiple completions from same prompt)
