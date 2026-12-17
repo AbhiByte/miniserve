@@ -71,3 +71,7 @@ uv run --with matplotlib python benchmarks/plot_cache.py .run/cache.csv .run/cac
 ```
 
 [Measured first-token latency and reuse counts](results/kv-cache.md)
+
+## Compare prompt selection policies
+
+[Phase 3B results and build instructions](results/cache-selection.md)

@@ -119,14 +119,56 @@ void run(const char* path) {
     }
 }
 
+// Each case installs an archived and a resident candidate before the timed probe.
+void compare_selection(const char* path, int trial) {
+    struct Case {
+        const char* name;
+        int archive_length, archive_match, resident_length, resident_match;
+    };
+    std::vector<Case> cases = {
+        {"retention_floor", 3072, 704, 1024, 128},
+        {"retention_tradeoff", 2048, 896, 640, 512},
+        {"small_gain", 1024, 400, 1536, 392},
+        {"clear_winner", 1024, 768, 768, 128},
+        {"resident_wins", 1024, 256, 1024, 768},
+    };
+    std::ofstream csv;
+    csv.exceptions(std::ios::failbit | std::ios::badbit);
+    csv.open(path);
+    csv << "case,trial,archive_length,archive_match,resident_length,resident_match,reused,ttft_ms,prompt_ms,output_ids\n";
+    std::mt19937 rng(42 + trial);
+    std::shuffle(cases.begin(), cases.end(), rng);
+    request(std::vector<int>(1024, 1000), false, 8);
+    int key = 0;
+    for (const auto& c : cases) {
+        std::vector<int> target(1024);
+        for (int& token : target) token = 1000 + rng() % 8000;
+        target.front() = 100 + ++key;
+        auto prime = [&](int length, int match, int suffix) {
+            std::vector<int> prompt(length, suffix);
+            std::copy_n(target.begin(), match, prompt.begin());
+            request(prompt, false, 1);
+        };
+        prime(c.archive_length, c.archive_match, 11000);
+        prime(c.resident_length, c.resident_match, 12000);
+        const auto result = request(target, true, 8);
+        const auto& t = result.timings;
+        csv << c.name << ',' << trial << ',' << c.archive_length << ',' << c.archive_match
+            << ',' << c.resident_length << ',' << c.resident_match << ',' << t.at("cache_n")
+            << ',' << result.first_ms << ',' << t.at("prompt_ms") << ",\"" << json(result.tokens).dump() << "\"" << std::endl;
+    }
+}
+
 int main(int argc, char** argv) {
-    if (argc != 2) {
-        std::cerr << "Usage: cache_benchmark OUTPUT.csv\n";
+    const bool selection = argc == 4 && std::string(argv[1]) == "--selection";
+    if (!selection && argc != 2) {
+        std::cerr << "Usage: cache_benchmark [--selection TRIAL] OUTPUT.csv\n";
         return 2;
     }
     try {
         check(curl_global_init(CURL_GLOBAL_DEFAULT));
-        run(argv[1]);
+        if (selection) compare_selection(argv[3], std::stoi(argv[2]));
+        else run(argv[1]);
         curl_global_cleanup();
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';
