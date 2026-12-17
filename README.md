@@ -56,3 +56,18 @@ fixed short-answer checks after the final measured trial for each version.
 To start one version manually, use `./llama-server.sh start metal Q8_0`.
 
 [Quantization measurements and answer checks](results/quantization.md)
+
+## Measure KV cache reuse
+
+Start with the server stopped. Disable the separate RAM prompt archive so only
+the previous prompt in slot 0 can supply cached tokens. Use a fresh CSV path.
+
+```sh
+make cache-benchmark
+LLAMA_ARG_CACHE_RAM=0 ./llama-server.sh start metal Q4_K_M
+./build/cache_benchmark .run/cache.csv
+./llama-server.sh stop
+uv run --with matplotlib python benchmarks/plot_cache.py .run/cache.csv .run/cache.png
+```
+
+[Measured first-token latency and reuse counts](results/kv-cache.md)
