@@ -41,7 +41,7 @@ start_server() {
   if pid="$(get_running_pid)"; then
     local command_line
     command_line="$(ps -p "$pid" -o command=)"
-    if [[ "$command_line" != *" --device $device "* || "$command_line" != *" -hf $model "* ]]; then
+    if [[ "$command_line" != *" -np $slots "* || "$command_line" != *" --device $device "* || "$command_line" != *" -hf $model "* ]]; then
       echo "A server with different settings is running. Use restart to switch backends." >&2
       return 1
     fi
@@ -59,8 +59,8 @@ start_server() {
   nohup "$SERVER_BIN" \
     --device "$device" --gpu-layers "$layers" --verbosity 4 \
     -hf "$model" \
-    -c 4096 \
-    -np 1 \
+    -c "$((4096 * slots))" \
+    -np "$slots" \
     --metrics \
     --host 127.0.0.1 \
     --port 8080 \
@@ -137,6 +137,8 @@ status_server() {
 case "${1:-}" in
   start|restart)
     [[ $# -le 3 ]] || { usage; exit 2; }
+    slots=${MINISERVE_SLOTS:-1}
+    case "$slots" in 1|2|4) ;; *) usage; exit 2 ;; esac
     quant=${3-Q4_K_M}
     case "$quant" in Q4_K_M|Q8_0) ;; *) usage; exit 2 ;; esac
     model="ggml-org/Qwen3-1.7B-GGUF:$quant"

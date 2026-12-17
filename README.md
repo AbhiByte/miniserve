@@ -75,3 +75,13 @@ uv run --with matplotlib python benchmarks/plot_cache.py .run/cache.csv .run/cac
 ## Compare prompt selection policies
 
 [Phase 3B results and build instructions](results/cache-selection.md)
+
+## Replay concurrent document questions
+
+Build the [Phase 3B engine patch](results/cache-selection.md#reproduce) first.
+With the server stopped, run `./benchmarks/compare-workload.sh` on macOS.
+The runner builds the C++ replay client and prints a new results directory.
+Pass that directory to `uv run --with matplotlib python benchmarks/plot_workload.py DIRECTORY`
+to verify the pairs, write the run summaries and plot the comparison.
+
+[Phase 3C workload, measurements and limitations](results/workload.md)
